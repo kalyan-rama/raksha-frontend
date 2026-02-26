@@ -4,7 +4,7 @@ import { useRef, useEffect, useState } from "react";
 import * as THREE from "three";
 import { io } from "socket.io-client";
 
-const socket = io("http://localhost:5001");
+const socket = io("https://raksha-backend-2rnb.onrender.com");
 
 /* ===============================
    LAT LNG → 3D COORDINATES

@@ -1,5 +1,5 @@
 export const triggerEmergency = async (data) => {
-  return fetch("http://localhost:5000/emergency", {
+  return fetch("https://raksha-backend-2rnb.onrender.com", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

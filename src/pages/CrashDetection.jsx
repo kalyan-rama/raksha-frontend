@@ -1,9 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 
+const API = "https://raksha-backend-2rnb.onrender.com";
+
 export default function CrashDetection() {
   const [countdown, setCountdown] = useState(null);
   const [location, setLocation] = useState(null);
   const [triggered, setTriggered] = useState(false);
+  const [loading, setLoading] = useState(false);
   const alarmRef = useRef(null);
 
   /* ===============================
@@ -25,9 +28,11 @@ export default function CrashDetection() {
         setLocation(coords);
         startEmergencyProtocol();
       },
-      () => {
-        alert("Location permission denied");
-      }
+      (error) => {
+        alert("Location permission denied or unavailable");
+        console.log(error);
+      },
+      { enableHighAccuracy: true }
     );
   };
 
@@ -35,24 +40,27 @@ export default function CrashDetection() {
      START EMERGENCY PROTOCOL
   ================================= */
   const startEmergencyProtocol = () => {
+    if (countdown !== null) return; // prevent duplicate
+
     setCountdown(7);
 
     // Play alarm safely
     if (alarmRef.current) {
       alarmRef.current.play().catch(() => {
-        console.log("Audio blocked or missing file");
+        console.log("Audio autoplay blocked");
       });
     }
 
-    // Vibrate phone (mobile only)
+    // Vibrate phone
     if (navigator.vibrate) {
-      navigator.vibrate([500, 300, 500, 300, 500]);
+      navigator.vibrate([400, 200, 400, 200, 400]);
     }
 
     // Voice message
     const speech = new SpeechSynthesisUtterance(
       "Accident detected. Sending emergency in seven seconds. Tap cancel if you are safe."
     );
+    window.speechSynthesis.cancel();
     window.speechSynthesis.speak(speech);
   };
 
@@ -80,52 +88,47 @@ export default function CrashDetection() {
   const triggerEmergency = async () => {
     if (!location) return;
 
+    setLoading(true);
+
     try {
-      await fetch("http://localhost:5001/emergency", {
+      // Wake up Render if sleeping
+      await fetch(API);
+
+      await fetch(`${API}/emergency`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ location }),
+        body: JSON.stringify({
+          location,
+          district: "Hyderabad",
+        }),
       });
+
+      setTriggered(true);
     } catch (error) {
       console.log("Backend error:", error);
+      alert("Server error. Try again.");
     }
 
-    // Stop alarm
+    stopAllAlerts();
+
+    setCountdown(null);
+    setLoading(false);
+
+    setTimeout(() => setTriggered(false), 5000);
+  };
+
+  /* ===============================
+     STOP ALARM + VOICE
+  ================================= */
+  const stopAllAlerts = () => {
     if (alarmRef.current) {
       alarmRef.current.pause();
       alarmRef.current.currentTime = 0;
     }
 
     window.speechSynthesis.cancel();
-
-    // WhatsApp FREE alert
-    const familyNumber = "919703099495"; // 🔴 CHANGE THIS
-
-    const mapLink = `https://www.google.com/maps?q=${location.lat},${location.lng}`;
-
-    const message = encodeURIComponent(
-      `🚨 RAKSHA EMERGENCY ALERT
-
-Accident detected.
-
-📍 Location:
-${mapLink}
-
-🚑 Ambulance has been notified.
-🏥 Hospital has been alerted.`
-    );
-
-    window.open(
-      `https://wa.me/${familyNumber}?text=${message}`,
-      "_blank"
-    );
-
-    setCountdown(null);
-    setTriggered(true);
-
-    setTimeout(() => setTriggered(false), 5000);
   };
 
   /* ===============================
@@ -133,41 +136,34 @@ ${mapLink}
   ================================= */
   const cancelEmergency = () => {
     setCountdown(null);
-
-    if (alarmRef.current) {
-      alarmRef.current.pause();
-      alarmRef.current.currentTime = 0;
-    }
-
-    window.speechSynthesis.cancel();
+    stopAllAlerts();
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 md:p-12">
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 to-black text-white p-6 md:p-12">
 
       {/* Alarm Audio */}
       <audio ref={alarmRef}>
         <source src="/alarm.mp3" type="audio/mpeg" />
       </audio>
 
-      <div className="max-w-5xl mx-auto text-center space-y-8">
+      <div className="max-w-5xl mx-auto text-center space-y-10">
 
-        <h1 className="text-4xl font-bold">
+        <h1 className="text-4xl md:text-5xl font-bold text-red-500">
           🚨 Raksha Crash Detection Engine
         </h1>
 
         {countdown === null ? (
           <>
             <p className="text-gray-300">
-              Press simulate to detect crash using your
-              real GPS location.
+              Press simulate to trigger crash detection using real GPS location.
             </p>
 
             <button
               onClick={getCurrentLocation}
-              className="bg-red-600 hover:bg-red-700 px-10 py-4 rounded-2xl text-lg font-semibold shadow-lg transition"
+              className="bg-red-600 hover:bg-red-700 px-12 py-4 rounded-2xl text-lg font-semibold shadow-xl transition"
             >
-              Simulate Crash
+              {loading ? "Processing..." : "Simulate Crash"}
             </button>
           </>
         ) : (
@@ -176,28 +172,28 @@ ${mapLink}
               🚨 Accident Detected
             </h2>
 
-            <p className="text-3xl font-bold">
-              Sending emergency in {countdown}s
+            <p className="text-4xl font-bold">
+              {countdown}s
             </p>
 
             <button
               onClick={cancelEmergency}
               className="bg-gray-600 hover:bg-gray-700 px-8 py-3 rounded-xl transition"
             >
-              Cancel
+              Cancel Emergency
             </button>
           </>
         )}
 
         {triggered && (
-          <div className="bg-green-600 p-4 rounded-xl">
-            Emergency Sent Successfully 🚑
+          <div className="bg-green-600 p-5 rounded-xl shadow-lg animate-pulse">
+            🚑 Emergency Sent Successfully
           </div>
         )}
 
         {/* MAP PREVIEW */}
         {location && (
-          <div className="mt-6 rounded-xl overflow-hidden shadow-lg">
+          <div className="mt-8 rounded-xl overflow-hidden shadow-2xl">
             <iframe
               width="100%"
               height="300"
@@ -206,7 +202,6 @@ ${mapLink}
             />
           </div>
         )}
-
       </div>
     </div>
   );
